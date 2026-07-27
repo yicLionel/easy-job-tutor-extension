@@ -1,0 +1,20 @@
+{
+  "name": "easy-job-tutor-extension",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node build-extension.mjs",
+    "verify:dist": "node verify-dist.mjs",
+    "dev": "vite",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "mammoth": "^1.9.1",
+    "pdfjs-dist": "^5.4.149"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.8",
+    "vite": "^7.0.6"
+  }
+}

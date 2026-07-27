@@ -39,7 +39,8 @@ test("rewrite candidates cannot use unconfirmed facts", () => {
 
 test("LLM client posts to the OpenAI-compatible chat endpoint", async () => {
   let request;
-  const client = new LlmClient(async (url, options) => {
+  const client = new LlmClient(async function (url, options) {
+    assert.equal(this, globalThis);
     request = { url, options };
     return { ok: true, json: async () => ({ choices: [{ message: { content: '{"ok":true}' } }] }) };
   });
@@ -48,6 +49,42 @@ test("LLM client posts to the OpenAI-compatible chat endpoint", async () => {
   assert.equal(request.url, "https://example.test/v1/chat/completions");
   assert.equal(request.options.headers.Authorization, "Bearer secret");
   assert.equal(JSON.parse(request.options.body).model, "demo");
+});
+
+test("analysis request tells the model the complete required response contract", async () => {
+  let requestBody;
+  const client = new LlmClient(async (_url, options) => {
+    requestBody = JSON.parse(options.body);
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              requirements: [],
+              facts: [],
+              evidence: [],
+              questions: [],
+              dimensions: {},
+              suggestions: [],
+            }),
+          },
+        }],
+      }),
+    };
+  });
+
+  await client.analyze(
+    { baseUrl: "https://example.test/v1", apiKey: "secret", model: "demo" },
+    { schemaVersion: "analysis-v1", jd: { rawText: "岗位要求：Java" }, resume: { text: "技能：Java" } },
+  );
+
+  assert.equal(requestBody.messages[0].role, "system");
+  assert.match(requestBody.messages[0].content, /requirements.*facts.*evidence.*questions.*dimensions.*suggestions/s);
+  assert.match(requestBody.messages[0].content, /hard_gate.*core.*standard.*bonus/s);
+  assert.match(requestBody.messages[0].content, /confirmed.*pending_confirmation.*model_inference/s);
+  assert.match(requestBody.messages[0].content, /只返回一个 JSON 对象/);
+  assert.equal(requestBody.messages[1].role, "user");
 });
 
 test("history keeps only the 20 most recent records", async () => {

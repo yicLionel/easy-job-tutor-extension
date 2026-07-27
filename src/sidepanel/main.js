@@ -3,6 +3,7 @@ import { calculateReadiness } from "../core/scoring.js";
 import { validateAnalysisPayload } from "../core/schemas.js";
 import { LlmClient } from "../core/llm-client.js";
 import { assembleFinalResume, decideRewrite } from "../core/rewrite.js";
+import { requestExtractedJob } from "../core/job-response.js";
 import { addHistory, loadDefaultResume, loadSession, loadSettings, saveDefaultResume, saveSession, saveSettings, clearAllData } from "../storage/store.js";
 import "./styles.css";
 
@@ -12,24 +13,6 @@ const llmClient = new LlmClient();
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", "\"": "&quot;" }[char]));
-}
-
-function createFallbackJob(rawText, url) {
-  const title = rawText.split("\n").map((line) => line.trim()).find(Boolean) ?? "";
-  return {
-    id: crypto.randomUUID(),
-    sourceSite: "generic",
-    sourceUrl: url ?? "",
-    title,
-    company: "",
-    location: "",
-    responsibilities: rawText,
-    requirements: [],
-    rawText,
-    completeness: rawText.length >= 120 ? 50 : 25,
-    warnings: ["generic-extraction", "requires-user-confirmation"],
-    confirmedAt: null,
-  };
 }
 
 function render() {
@@ -98,25 +81,15 @@ async function readCurrentJob() {
   status.textContent = "正在读取当前职位…";
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const response = await chrome.tabs.sendMessage(tab.id, { type: "extract-job" });
-    if (response?.error) throw new Error(response.error);
-    state.session = { ...state.session, jd: response.job, step: "jd_review", updatedAt: new Date().toISOString() };
+    if (!tab?.id) throw new Error("未找到当前页面");
+    const job = await requestExtractedJob({
+      sendMessage: () => chrome.tabs.sendMessage(tab.id, { type: "extract-job" }),
+      injectContentScript: () => chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }),
+    });
+    state.session = { ...state.session, jd: job, step: "jd_review", updatedAt: new Date().toISOString() };
     await saveSession(state.session);
     render();
   } catch (error) {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab?.id) {
-      try {
-        const fallback = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => document.body?.innerText ?? "" });
-        const rawText = fallback?.[0]?.result ?? "";
-        state.session = { ...state.session, jd: createFallbackJob(rawText, tab.url), step: "jd_review" };
-        await saveSession(state.session);
-        render();
-        return;
-      } catch {
-        // The user still gets the actionable error below.
-      }
-    }
     status.textContent = `读取失败：${error.message}`;
   }
 }

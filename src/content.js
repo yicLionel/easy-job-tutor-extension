@@ -1,11 +1,9 @@
-import { extractJobDescription } from "./adapters/sites.js";
+import { extractFullJobDescription } from "./adapters/sites.js";
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type !== "extract-job") return undefined;
-  try {
-    sendResponse({ job: extractJobDescription(document, location.href) });
-  } catch (error) {
-    sendResponse({ error: error.message });
-  }
+  extractFullJobDescription(document, location.href)
+    .then((job) => sendResponse({ job }))
+    .catch((error) => sendResponse({ error: error.message }));
   return true;
 });

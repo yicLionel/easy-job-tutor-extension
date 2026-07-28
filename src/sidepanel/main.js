@@ -24,7 +24,7 @@ function render() {
   const resume = session.resume ?? state.resume;
   const score = session.scoring;
   app.innerHTML = `
-    <header class="topbar"><div><strong>Easy-Job-Tutor</strong><span class="muted">Chrome MVP</span></div><button id="settings-button" class="icon-button" title="设置">⚙</button></header>
+    <header class="topbar"><div><strong>Easy-Job-Tutor</strong><span class="muted">Chrome MVP · v0.2 解析增强</span></div><button id="settings-button" class="icon-button" title="设置">⚙</button></header>
     <main class="shell">
       <div class="progress">${progressLabels.map((label, index) => `<span class="progress-item ${index <= progressIndex ? "active" : ""}">${index + 1}. ${label}</span>`).join("")}</div>
       <section class="hero"><span class="eyebrow">岗位材料准备度</span><h1>${score?.readinessScore ?? "先确认材料"}</h1><p>${score ? `证据覆盖率 ${score.evidenceCoverage}% · 评分规则 ${score.rubricVersion}` : "插件会读取当前职位，并在本地解析你的 PDF 或 DOCX 简历。"}</p></section>

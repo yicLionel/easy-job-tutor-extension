@@ -34,19 +34,72 @@ function looksLikeUnknownHeading(line) {
 }
 
 export function pdfItemsToText(items) {
-  let text = "";
+  const lines = [""];
+  let previous = null;
   let previousY = null;
+  const breakLine = () => {
+    if (lines.at(-1)) lines.push("");
+    previous = null;
+    previousY = null;
+  };
+
   for (const item of items ?? []) {
-    const value = normalizeLine(item?.str);
+    const raw = String(item?.str ?? "");
     const currentY = Number.isFinite(item?.transform?.[5]) ? item.transform[5] : null;
-    if (value && previousY !== null && currentY !== null && Math.abs(currentY - previousY) > 2 && !text.endsWith("\n")) {
-      text += "\n";
+    const parts = raw.split(/\r?\n/);
+    for (const [partIndex, part] of parts.entries()) {
+      if (partIndex > 0) breakLine();
+      const value = normalizeLine(part);
+      if (!value) continue;
+      if (previousY !== null && currentY !== null && Math.abs(currentY - previousY) > 4) breakLine();
+
+      const currentX = Number.isFinite(item?.transform?.[4]) ? item.transform[4] : null;
+      const width = Number.isFinite(item?.width) ? item.width : 0;
+      const gap = previous && previous.x !== null && currentX !== null ? currentX - (previous.x + previous.width) : null;
+      const startsWithPunctuation = /^[，。；：、,.!?！？)）】》]/.test(value);
+      const currentIsLatin = /[A-Za-z0-9]/.test(value[0]);
+      const previousIsLatin = /[A-Za-z0-9]/.test(previous?.lastChar ?? "");
+      const explicitSpace = /^\s/.test(part) || Boolean(previous?.trailingSpace);
+      const addSpace = Boolean(previous)
+        && !startsWithPunctuation
+        && (explicitSpace
+          || (gap !== null && gap > 3)
+          || (gap === null && currentIsLatin && previousIsLatin));
+
+      if (addSpace && !lines.at(-1).endsWith(" ")) lines[lines.length - 1] += " ";
+      lines[lines.length - 1] += value;
+      previous = {
+        lastChar: value.at(-1),
+        trailingSpace: /\s$/.test(part),
+        x: currentX,
+        width,
+      };
+      if (currentY !== null) previousY = currentY;
     }
-    if (value) text += `${text && !text.endsWith("\n") ? " " : ""}${value}`;
-    if (item?.hasEOL && text && !text.endsWith("\n")) text += "\n";
-    if (currentY !== null) previousY = currentY;
+    if (item?.hasEOL) breakLine();
   }
-  return text.trim();
+
+  const normalizedLines = lines.map((line) => line.trim()).filter(Boolean);
+  const mergedLines = [];
+  for (const line of normalizedLines) {
+    const previousLine = mergedLines.at(-1);
+    const startsNewItem = /^(?:[-–—•●▪*]|\d+[、.)）]|[一二三四五六七八九十]+[、.)）])/.test(line);
+    const isHeading = knownSection(previousLine) || looksLikeUnknownHeading(previousLine);
+    const continuation = previousLine
+      && !startsNewItem
+      && !isHeading
+      && !/[。！？!?]$/.test(previousLine)
+      && (/[，、；,;]$/.test(previousLine)
+        || /^[，、；,;]/.test(line)
+        || (previousLine.length >= 18 && line.length >= 6));
+    if (continuation) {
+      const needsSpace = /[A-Za-z0-9]$/.test(previousLine) && /^[A-Za-z0-9]/.test(line);
+      mergedLines[mergedLines.length - 1] += `${needsSpace ? " " : ""}${line}`;
+    } else {
+      mergedLines.push(line);
+    }
+  }
+  return mergedLines.join("\n");
 }
 
 export function structureResumeText(text) {
